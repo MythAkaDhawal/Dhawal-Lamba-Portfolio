@@ -141,7 +141,7 @@ export function Hero() {
           <div className="lg:col-span-10 flex flex-col space-y-6">
             <motion.div variants={fadeInUpItem}>
               <SectionLabel>
-                Building at the intersection of AI and modern software
+                Vadodara, India · CSE (AI/ML) at Parul University
               </SectionLabel>
             </motion.div>
 
@@ -158,10 +158,10 @@ export function Hero() {
             {/* Role & Value Prop */}
             <motion.div variants={fadeInUpItem} className="space-y-2 max-w-xl">
               <h2 className="text-xl md:text-2xl text-text-secondary font-medium font-sans">
-                AI Engineer. Full Stack Builder. Product Thinker.
+                I build AI tools and teach what I learn.
               </h2>
               <p className="text-base text-text-tertiary font-sans">
-                Building systems that think, scale, and ship.
+                From tracing an answer back to a PDF to spotting a suspicious message, I want people to see why an AI system reached its conclusion.
               </p>
             </motion.div>
 
@@ -170,6 +170,7 @@ export function Hero() {
               <Button href="#projects" variant="primary">
                 View Projects &darr;
               </Button>
+              <a href="/world.html" className="inline-flex items-center rounded-full border border-current px-5 py-3 text-sm font-medium">Explore my world ↗</a>
               {socialLinks.linkedin && (
                 <Button href={socialLinks.linkedin} variant="secondary" external>
                   LinkedIn Profile ↗
