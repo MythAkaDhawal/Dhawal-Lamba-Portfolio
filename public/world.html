@@ -18,39 +18,55 @@ nav{gap:24px}
 article{position:absolute;top:22%;left:6%;width:35%;pointer-events:none}
 small,.tag{font: bold 11px monospace;letter-spacing:2px;text-transform:uppercase}
 small:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#da5225;margin-right:10px}
-h1,h2{font:normal clamp(76px,8.5vw,148px)/.89 Georgia,serif;letter-spacing:-.07em;margin:24px 0}
+h1,h2{font:normal clamp(70px,min(8.5vw,15svh),148px)/.89 Georgia,serif;letter-spacing:-.07em;margin:24px 0}
 em{font-weight:normal}
 p{line-height:1.55;max-width:345px}
 .pill{display:inline-block;border-radius:40px;padding:15px 22px;font-size:14px;background:#172f31;color:white;pointer-events:auto}
 article .pill{margin-top:10px}
 .pin{position:absolute;transform:translate(-50%,-100%);background:#fffbf0;color:#192c2b;padding:9px 14px;border-radius:25px;font-size:13px;font-weight:bold;box-shadow:0 4px 22px #112a293d;white-space:nowrap}
-.pin:after{content:'';position:absolute;left:50%;top:100%;height:25px;border-left:1px solid white}
-.pin:before{content:'';position:absolute;left:calc(50% - 5px);top:calc(100% + 22px);width:7px;height:7px;background:#f56333;border:2px solid white;border-radius:50%}
+.pin:after{content:'';position:absolute;left:50%;top:100%;height:var(--stem,25px);border-left:1px solid white}
+.pin:before{content:'';position:absolute;left:calc(50% - 5px);top:calc(100% + var(--stem,25px) - 3px);width:7px;height:7px;background:#f56333;border:2px solid white;border-radius:50%}
 .pin:hover,.pill:hover,.pin:focus-visible{background:#aa3b19;color:white}
 footer{bottom:4%;color:white;font-size:13px}
 footer .tag{color:#162e32}footer button,.close{border:1px solid;border-radius:50%;width:42px;height:42px;font-size:19px}
 .row{gap:12px}
 dialog{background:#fff7e9;color:inherit;border:none;border-radius:22px;padding:32px;width:min(92%,475px);max-height:88svh}
-dialog::backdrop{background:#10272888;backdrop-filter:blur(5px)}
+
 h2{font-size:48px;letter-spacing:-2px}
 dialog p{max-width:none}
 dialog a{display:block;padding:14px 0;border-top:1px solid #172f3133;font-weight:bold}
 dialog a:hover,nav a:hover{text-decoration:underline}
 @media(max-width:800px){
 main{min-height:740px}
-article{top:12%;width:90%}
-h1{font-size:clamp(43px,12vw,80px);margin:12px 0}
+article{top:10%;width:90%}
+h1{font-size:clamp(43px,12vw,64px);margin:10px 0}
 h1 br{display:none}
 p{font-size:14px;margin:10px 0}
+article p{max-width:440px}
 nav{gap:14px;font-size:12px}
 .pin{font-size:11px;padding:9px}
 footer .tag{display:none}
 footer{justify-content:center}
 article .pill{padding:11px 16px;margin:0}
 }
+
+#model{width:100%;height:100%;pointer-events:none}
+main.touring :is(article,header,footer,#places){visibility:hidden}
+dialog::backdrop{background:linear-gradient(90deg,#1027284d,transparent 65%);backdrop-filter:none}
+dialog{margin:auto auto auto 5%;width:min(40vw,475px);box-shadow:0 18px 90px #26201030}
+dialog a{line-height:1.35}
+footer .tag{border-radius:32px;background:#fffbf0df;padding:11px 16px;letter-spacing:1.3px}
+footer .row{background:#103438d9;padding:5px;border-radius:30px}
+button:focus-visible,a:focus-visible{outline:3px solid #ce5421;outline-offset:4px}
+@media(max-width:800px){
+ dialog{margin:auto auto 2svh;max-height:56svh;width:min(94%,490px);padding:20px}
+ dialog h2{font-size:36px;margin:8px 0}
+ dialog a{font-size:14px;padding:9px 0}
+ dialog::backdrop{background:linear-gradient(0deg,#10272844,transparent 70%)}
+}
 </style>
 <main>
-<canvas aria-hidden="true"></canvas>
+<canvas aria-hidden="true"></canvas><canvas id="model" aria-hidden="true"></canvas>
 <header><strong>DL.</strong><nav><a href="/">Portfolio ↗</a><a href="/#projects">Projects</a><a href="/#contact">Contact</a></nav></header>
 <article>
 <small>Vadodara, India</small>
@@ -59,12 +75,13 @@ article .pill{padding:11px 16px;margin:0}
 <button class="pill" id="tour">Explore the estate　↗</button>
 </article>
 <div id="places"></div>
-<footer><span class="tag">The Estate　 /　 01</span><div class="row"><button aria-label="Rotate left" id="left">←</button> Drag to rotate <button aria-label="Rotate right" id="right">→</button></div></footer>
+<footer><span class="tag">The Estate　 /　 Island tour</span><div class="row"><button aria-label="Rotate left" id="left">←</button> Drag to rotate <button aria-label="Rotate right" id="right">→</button></div></footer>
 </main>
 <dialog aria-labelledby="title">
 <div class="row"><small id="count"></small><button class="close" aria-label="Close">×</button></div>
 <h2 id="title"></h2><div id="details"></div><button class="pill" id="next"></button>
 </dialog>
+<script src="/estate.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const stops=[
@@ -83,16 +100,19 @@ const stops=[
 ];
 const dialog=$('dialog');
 function visit(i){
- const [name,x,y,z,title,body,links]=stops[i];
+ const [name,,,,title,body,links]=stops[i];
+ focusStop(i);
  $('#count').textContent='0'+(i+1)+' / 04　'+name;
  $('#title').textContent=title;
  $('#details').replaceChildren(Object.assign(document.createElement('p'),{textContent:body}),...links.map(([label,href])=>Object.assign(document.createElement('a'),{href,textContent:label+' ↗'})));
  $('#next').textContent=i===3?'Back to the estate':'Next　→　'+stops[i+1][0];
  $('#next').onclick=()=>i===3?dialog.close():visit(i+1);
  if(!dialog.open)dialog.showModal();
- $('.close').focus();
+ dialog.scrollTop=0;
+ $('.close').focus({preventScroll:true});
 }
 $('.close').onclick=()=>dialog.close();
+dialog.addEventListener('close',()=>focusStop(-1));
 $('#tour').onclick=()=>visit(0);
 const pins=stops.map(([name],i)=>{
  const b=document.createElement('button');b.className='pin';b.textContent=name;b.onclick=()=>visit(i);
@@ -115,7 +135,7 @@ function background(){
  seed=47;
  const sea=H*(mobile?.56:.43),sun=W*.84;
  fade(0,sea,'#cadbd3','#ffe6c6','#fdb787');
- oval(sun,sea*.58,S*1.5,S*1.5,'#fff9d8');
+ oval(sun,sea*.58,Math.min(W*.06,H*.085),Math.min(W*.06,H*.085),'#fff9d8');
  for(let i=0;i<3;i++){
   const ridge=[[0,sea]];
   for(let j=0;j<=110;j++)ridge.push([W*j/110,sea-H*(.07+.04*Math.sin(j*.13+i)+.04*Math.cos(j*.23+i)+rand()*.018-i*.023)]);
@@ -132,6 +152,13 @@ function background(){
   const x=rand()*W,y=rand(),r=rand();
   ctx.fillStyle=Math.abs(x-sun)<r*W*.12?'#ffedbd85':i%3?'#ffedd729':'#2249581a';
   ctx.fillRect(x,sea+y*(H-sea),r*W*.042,.4+y*1.2);
+ }
+ // A pair of sails gives the distant skyline scale.
+ for(const [x,y,k] of [[.42,.54,.025],[.91,.48,.014]]){
+  const a=x*W,b=y*H,r=k*H;
+  poly([[a-r*.51,b],[a+r*.66,b],[a+r*.38,b+r*.17],[a-r*.38,b+r*.17]],'#6c4941');
+  poly([[a,b-r],[a,b-r*.06],[a-r*.47,b-r*.06]],'#fff7dc');
+  poly([[a+1,b-r*.82],[a+1,b-r*.06],[a+r*.39,b-r*.06]],'#d58b54');
  }
  if(!mobile){const haze=ctx.createLinearGradient(0,0,W*.52,0);haze.addColorStop(0,"#ffebd1eb");haze.addColorStop(.68,"#ffebd1ad");haze.addColorStop(1,"#ffebd100");ctx.fillStyle=haze;ctx.fillRect(0,0,W,H);}
  if(mobile){
@@ -173,8 +200,7 @@ function villa(x,y,z,w,d,h){
  box(x,y,z+h+.14,w+1.14,d+1,.24,'#fff1d1','#e5b888','#cb946d');
  box(x,y,z+h+.38,w+.44,d+.3,.04,'#c5a888','#eee0be','#eed0aa');
 }
-function draw(){
- background();
+function drawFallback(){
  seed=33;
  oval(X,Y+S*.5,S*9.35,S*3.64,'#e4ffed70');
  oval(X,Y+S*.52,S*9.1,S*3.55,'#19494988');
@@ -218,34 +244,110 @@ function draw(){
  box(-4.8,3.7,2.21,.05,.05,.4,'#303c35','#303c35','#303c35');
  box(-4.8,3.7,.69,.54,.54,1.55,'#812b20','#bb4326','#842f25');
  pine(6.35,2.5,3.1);pine(5.95,4,2.2);pine(-2.7,5.35,1.6);
- pins.forEach((b,i)=>{
-  const [,x,y,z]=stops[i],p=project(x,y,z);
-  b.style.left=Math.max(45,Math.min(W-45,p[0]))+'px';
-  let top=p[1]-27;
-  const left=parseFloat(b.style.left);
-  for(let j=0;j<i;j++){
-   if(Math.abs(left-parseFloat(pins[j].style.left))<88 && Math.abs(top-parseFloat(pins[j].style.top))<40)
-    top=parseFloat(pins[j].style.top)-42;
-  }
-  b.style.top=top+'px';
+
+}
+const layer=$('#model');
+const stations=[
+ [-1.42,-.25,4.08,.16,7.6],
+ [3.36,-.53,3.78,.56,6.4],
+ [-5.12,3.58,1.36,.29,5.5],
+ [6.94,.08,.81,1.04,5.6]
+];
+let opener=null, backgroundKey="", renderer=null, selected=-1, overviewAngle=angle, drag, frame;
+function initialise(){
+ try{renderer=typeof makeEstate==='function'?makeEstate(layer):null}
+ catch(error){console.warn('Using canvas tour',error);renderer=null}
+ resize();
+}
+function focusStop(i){
+ if(selected===-1){
+   overviewAngle=angle;
+   opener=document.activeElement;
+ }
+ selected=i;
+ $('main').classList.toggle('touring',i>=0);
+ if(i<0){
+   angle=overviewAngle;
+   opener?.focus({preventScroll:true});
+ }
+ draw();
+}
+function camera(){
+ X=W*(mobile?.5:.683);
+ Y=H*(mobile?.705:.625);
+ S=Math.min(W/(mobile?20.6:32),H/(mobile?21:14));
+ if(selected<0)return;
+ const [x,y,z,a,span]=stations[selected];
+ angle=renderer?a:Math.min(a,.7);
+ const height=mobile?Math.min(H,window.innerHeight):H;
+ S=renderer?Math.min((mobile?W:W*.62)/span,height/(mobile?12:6.8)):S;
+ const [u,v]=project(x,y,z);
+ X+=W*(mobile?.5:.715)-u;
+ Y+=height*(mobile?.217:.5)+(mobile?window.scrollY:0)-v;
+}
+function draw(){
+ camera();
+ const key=[W,H,X,Y,S].join(',');
+ if(!renderer || key!==backgroundKey){
+   background();
+   if(renderer){
+     oval(X,Y+S*.97,S*9.94,S*3.56,'#edffef77');
+     oval(X,Y+S*1.15,S*9.77,S*3.39,'#0f3e4199');
+   }
+   backgroundKey=renderer?key:'';
+ }
+ if(renderer){
+   if(!renderer(W,H,X,Y,S,angle)){
+     renderer=null;
+     draw();
+     return;
+   }
+ }else drawFallback();
+ layer.hidden=!renderer;
+ if(selected!==-1)return;
+ const placed=[];
+ pins.forEach((button,i)=>{
+   const anchor=renderer?stations[i]:stops[i].slice(1);
+   const [px,py]=project(...anchor.slice(0,3));
+   const left=Math.max(47,Math.min(W-47,px));
+   let top=py-27;
+   while(placed.some(([x,y])=>Math.abs(x-left)<90 && Math.abs(y-top)<39))top-=40;
+   button.style.setProperty('--stem',(py-top-2)+'px');
+   placed.push([left,top]);
+   button.style.left=left+'px';
+   button.style.top=top+'px';
  });
 }
 function resize(){
- W=canvas.parentNode.clientWidth;H=canvas.parentNode.clientHeight;mobile=W<=800;
- const scale=Math.min(devicePixelRatio,2);
- canvas.width=W*scale;canvas.height=H*scale;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.scale(scale,scale);
- X=W*(mobile?.5:.683);Y=H*(mobile?.70:.625);
- S=Math.min(W/(mobile?19.6:31),H/(mobile?17:14));
+ backgroundKey="";
+ W=canvas.parentNode.clientWidth;
+ H=canvas.parentNode.clientHeight;
+ mobile=W<=800;
+ const scale=Math.min(devicePixelRatio,1.75,Math.sqrt(2600000/(W*H)));
+ canvas.width=Math.round(W*scale);
+ canvas.height=Math.round(H*scale);
+ canvas.style.width=W+'px';
+ canvas.style.height=H+'px';
+ ctx.scale(scale,scale);
  draw();
 }
-let drag;
-function rotate(d){angle=Math.max(.06,Math.min(.77,angle+d));draw()}
+function rotate(delta){
+ if(selected!==-1)return;
+ angle=Math.max(.06,Math.min(.77,angle+delta));
+ if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()});
+}
 canvas.onpointerdown=e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag!==undefined){rotate((drag-e.clientX)*.004);drag=e.clientX}};
 canvas.onlostpointercapture=()=>drag=undefined;
 $('#left').onclick=()=>rotate(-.15);
 $('#right').onclick=()=>rotate(.15);
 window.addEventListener('resize',resize);
-resize();
+layer.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();
+ renderer=null;
+ draw();
+});
+layer.addEventListener('webglcontextrestored',initialise);
+initialise();
 </script>
 </html>
