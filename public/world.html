@@ -111,9 +111,49 @@ main.walking #motion{margin-left:0}
  #hint{font-size:11px}
  footer .row{gap:6px}
 }
+#veil{position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(90deg,#ffefdafa 0%,#ffefdac9 25%,transparent 48%),linear-gradient(#fff5e1ad,transparent 17%)}
+main.night:not(.profile){color:#fff5e1}
+main.night #veil{background:linear-gradient(90deg,#081625f7,#0b162cbd 26%,transparent 47%),linear-gradient(#101629c9,transparent 17%)}
+main.touring #veil,main.profile #veil{display:none}
+main.walking #veil{background:linear-gradient(#ffefdac9,transparent 28%)}
+main.walking.night #veil{background:linear-gradient(#0b1427cc,transparent 28%)}
+main.night:not(.profile) #tour{background:#fff2de;color:#15272b}
+main.night:not(.profile) .tag{color:#172f31}
+#ambience{display:flex;gap:6px;margin-left:auto}
+#ambience button,#tourSound{padding:10px 12px;border-radius:30px;color:#fff8ee;background:#182e32de;font-weight:bold;font-size:12px}
+#motion{margin-left:6px}
+main.profile #light,main.profile .tag{display:none}
+main.profile #ambience,main.walking #ambience{margin-left:0}
+main.profile footer{justify-content:center}
+dialog .row{flex-wrap:wrap}
+#tourSound{font-size:11px}
+@media(max-width:980px){
+ footer .tag{display:none}
+ footer,#ambience{justify-content:center}
+ #ambience{margin-left:0}
+}
+@media(max-width:800px){
+ #veil{background:linear-gradient(#ffefddf2,#ffefdcd4 31%,transparent 57%)}
+ main.night #veil{background:linear-gradient(#0b172dfc,#0b172dcc 31%,transparent 57%)}
+ #ambience button,#motion{font-size:11px;padding:9px}
+ footer{bottom:2%;flex-wrap:wrap;gap:6px}
+ #motion{margin:0}
+ #tourSound{padding:7px 9px}
+}
+@media(max-width:555px){
+ footer .row{flex-basis:100%;justify-content:center;background:none}
+ footer .row button,#hint{background:#162e33e8}
+ #hint{border-radius:24px;padding:10px}
+ main.walking #places{bottom:20%}
+ main.profile #zoom{background:#162e33}
+}
+@media(max-width:360px){
+ dialog .row{flex-wrap:wrap}
+ #count{width:100%}
+}
 </style>
 <main>
-<canvas aria-hidden="true"></canvas><canvas id="model" aria-hidden="true"></canvas>
+<canvas aria-hidden="true"></canvas><canvas id="model" aria-hidden="true"></canvas><div id="veil"></div>
 <header><strong>DL.</strong><nav><button id="meet" aria-pressed="false" hidden>Meet Dhawal</button><a href="/">Portfolio ↗</a><a href="/#projects">Projects</a><a href="/#contact">Contact</a></nav></header>
 <article>
 <small>Vadodara, India</small>
@@ -122,13 +162,13 @@ main.walking #motion{margin-left:0}
 <button class="pill" id="tour">Explore the estate　↗</button><button id="walk" hidden>Walk the deck</button>
 </article>
 <div id="places"></div>
-<footer><span class="tag">The Estate　 /　 Island tour</span><button id="motion" hidden>Motion on</button><div class="row"><button id="zoom" hidden>Portrait</button><button aria-label="Rotate left" id="left">←</button> <span id="hint">Drag to rotate</span> <button aria-label="Rotate right" id="right">→</button></div></footer>
+<footer><span class="tag">The Estate　 /　 Island tour</span><div id="ambience"><button id="light" hidden>Nightfall</button><button id="sound" hidden>Sound off</button></div><button id="motion" hidden>Motion on</button><div class="row"><button id="zoom" hidden>Portrait</button><button aria-label="Rotate left" id="left">←</button> <span id="hint">Drag to rotate</span> <button aria-label="Rotate right" id="right">→</button></div></footer>
 </main>
 <dialog aria-labelledby="title">
-<div class="row"><small id="count"></small><button id="stopMotion" hidden>Pause motion</button><button class="close" aria-label="Close">×</button></div>
+<div class="row"><small id="count"></small><button id="stopMotion" hidden>Pause motion</button><button id="tourSound" hidden>Sound off</button><button class="close" aria-label="Close">×</button></div>
 <h2 id="title"></h2><div id="details"></div><button id="interact" hidden></button><button class="pill" id="next"></button>
 </dialog>
-<script src="/estate.js?v=4"></script>
+<script src="/estate.js?v=5"></script>
 <script>
 const $=s=>document.querySelector(s);
 const stops=[
@@ -356,7 +396,8 @@ function focusStop(i){
    overviewAngle=angle;
    opener=document.activeElement;
  }
- selected=i;action=false;restart();
+ flight=i>=0&&!reduced&&renderer?[X,Y,S,angle]:null;
+ selected=i;action=i===3&&night;restart();mixAudio();
  $('main').classList.toggle('touring',i>=0);
  if(i<0){
    angle=overviewAngle;
@@ -374,6 +415,7 @@ function camera(){
  }
  const [x,y,z,a,span]=stations[selected];
  angle=renderer?a:Math.min(a,.7);
+ if(renderer&&!reduced)angle+=.048*Math.sin(Math.min(seconds,8)*.34);
  const height=mobile?Math.min(H,window.innerHeight):H;
  S=renderer?Math.min((mobile?W:W*.62)/span,height/(mobile?12:6.8)):S;
  const [u,v]=project(x,y,z);
@@ -383,17 +425,8 @@ function camera(){
 function draw(){
  $('#meet').hidden=!renderer;
  if(profile && renderer){drawProfile();return}
- camera();
- const key=[W,H,X,Y,S,action,selected].join(',');
- if(!renderer || key!==backgroundKey){
-   background();
-   if(selected===3 && action && renderer)fade(0,H,"#242540","#b66b68","#1d4244");
-   if(renderer){
-     oval(X,Y+S*.97,S*9.94,S*3.56,'#edffef77');
-     oval(X,Y+S*1.15,S*9.77,S*3.39,'#0f3e4199');
-   }
-   backgroundKey=renderer?key:'';
- }
+ flyCamera();
+ if(!renderer)background();
  if(renderer){
    if(!renderer(W,H,X,Y,S,angle,false,activePose())){
      renderer=null;
@@ -417,6 +450,7 @@ function draw(){
  });
 }
 function resize(){
+ flight=null;
  backgroundKey="";
  W=canvas.parentNode.clientWidth;
  H=canvas.parentNode.clientHeight;
@@ -438,14 +472,127 @@ function rotate(delta){
 canvas.onpointerdown=e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag!==undefined){rotate((drag-e.clientX)*.004);drag=e.clientX}};
 canvas.onlostpointercapture=()=>drag=undefined;
+// The two audio controls share a single local soundscape, created on demand.
+let audio=null,audible=false,lastHit=0,lastStep=-1;
+function makeSound(){
+ const C=window.AudioContext||window.webkitAudioContext;
+ const ac=new C(),master=ac.createGain();
+ master.gain.value=.0001;
+ master.connect(ac.destination);
+ const buffer=ac.createBuffer(2,ac.sampleRate*8,ac.sampleRate);
+ for(let k=0;k<2;k++){
+   const data=buffer.getChannelData(k);
+   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+ }
+ for(const [freq,level,period] of [[126,.21,6.9],[583,.078,8.1],[2460,.014,4.1]]){
+   const src=ac.createBufferSource(),filter=ac.createBiquadFilter();
+   const gain=ac.createGain(),swell=ac.createOscillator(),amount=ac.createGain();
+   src.buffer=buffer;src.loop=true;
+   filter.type='bandpass';filter.frequency.value=freq;filter.Q.value=.58;
+   gain.gain.value=level;swell.frequency.value=1/period;amount.gain.value=level*.56;
+   swell.connect(amount).connect(gain.gain);
+   src.connect(filter).connect(gain).connect(master);
+   src.start(0,Math.random()*6);swell.start();
+ }
+ function impact(strength){
+   const t=ac.currentTime;
+   const hit=ac.createOscillator(),amp=ac.createGain(),knock=ac.createBufferSource();
+   const low=ac.createBiquadFilter(),noise=ac.createGain();
+   hit.frequency.setValueAtTime(134,t);hit.frequency.exponentialRampToValueAtTime(48,t+.115);
+   amp.gain.setValueAtTime(.001,t);amp.gain.linearRampToValueAtTime(.27*strength,t+.005);
+   amp.gain.exponentialRampToValueAtTime(.0001,t+.21);
+   hit.connect(amp).connect(master);hit.start(t);hit.stop(t+.22);
+   knock.buffer=buffer;low.frequency.value=1300;
+   noise.gain.setValueAtTime(.26*strength,t);noise.gain.exponentialRampToValueAtTime(.0001,t+.14);
+   knock.connect(low).connect(noise).connect(master);knock.start(t,Math.random()*4,.15);
+ }
+ return {ac,master,impact};
+}
+function mixAudio(){
+ if(!audio)return;
+ const {ac,master}=audio;
+ master.gain.setTargetAtTime(audible&&!document.hidden?(selected===0?.22:.54):.0001,ac.currentTime,.094);
+}
+function soundLabels(){
+ for(const id of ['#sound','#tourSound']){
+   const b=$(id);
+   b.textContent=audible?'Sound on':'Sound off';
+   b.setAttribute('aria-pressed',String(audible));
+   b.hidden=!(window.AudioContext||window.webkitAudioContext);
+ }
+}
+async function toggleSound(){
+ try{
+   if(!audio)audio=makeSound();
+   if(!audible)await audio.ac.resume();
+   audible=!audible;
+   mixAudio();soundLabels();
+   if(!audible)setTimeout(()=>{if(!audible)audio.ac.suspend()},550);
+ }catch{
+   audible=false;
+   soundLabels();
+   for(const id of ['#sound','#tourSound'])$(id).textContent='Audio unavailable';
+ }
+}
+$('#sound').onclick=$('#tourSound').onclick=toggleSound;
+soundLabels();
+function syncSound(pose){
+ const beat=Math.max(pose.gesture[2],pose.gesture[3]);
+ if(audio && audible && !reduced && !document.hidden){
+   if(beat>.84 && lastHit<=.84)audio.impact(pose.gesture[3]>.8?1:.81);
+   if(pose.gait[1]>.4){
+     const foot=Math.floor(pose.gait[0]/Math.PI);
+     if(foot!==lastStep)audio.impact(.14);
+     lastStep=foot;
+   }
+ }
+ lastHit=beat;
+}
+let night=false,lightLevel=0,worldTime=0,flight=null;
+const ease=u=>u*u*(3-2*u);
+function setNight(value){
+ night=value;
+ if(reduced)lightLevel=Number(night);
+ $('main').classList.toggle('night',night);
+ $('#light').textContent=night?'Daylight':'Nightfall';
+ $('#light').setAttribute('aria-pressed',String(night));
+ if(selected===3)action=night;
+ labels();draw();schedule();
+}
+$('#light').onclick=()=>setNight(!night);
+function flyCamera(){
+ camera();
+ if(!flight)return;
+ const u=Math.min(1,seconds/1.14),k=ease(u);
+ const [px,py,ps,pa]=flight;
+ const a=pa+(angle-pa)*k;
+ const scale=Math.exp(Math.log(ps)*(1-k)+Math.log(S)*k);
+ // Interpolate world centres and log magnification rather than pixel offsets.
+ function anchor(x,y,s,v){
+   const right=(W*.5-x)/s,forward=(H*.5-y)/(.42*s);
+   return [right*Math.cos(v)+forward*Math.sin(v),forward*Math.cos(v)-right*Math.sin(v)];
+ }
+ const from=anchor(px,py,ps,pa),to=anchor(X,Y,S,angle);
+ const x=from[0]+k*(to[0]-from[0]),y=from[1]+k*(to[1]-from[1]);
+ angle=a;S=scale;
+ X=W*.5-S*(x*Math.cos(a)-y*Math.sin(a));
+ Y=H*.5-.42*S*(y*Math.cos(a)+x*Math.sin(a));
+ if(u===1)flight=null;
+}
+
 const motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
 let reduced=motionQuery.matches,walking=false,action=false;
 let seconds=0,lastFrame=null,animFrame=0,held=0;
 const walker={x:1.02,heading:0,phase:0,weight:0};
 function activePose(){
- return estatePose(selected,seconds,walking && selected<0?walker:null,reduced,action);
+ const t=selected>=0 && !reduced?Math.max(0,seconds-.76):seconds;
+ const p=estatePose(selected,t,walking && selected<0?walker:null,reduced,action);
+ p.dusk=profile?0:ease(lightLevel);
+ p.time=worldTime;
+ return p;
 }
 function labels(){
+ $('#light').hidden=!renderer;
  $('#walk').hidden=!renderer || profile;
  $('#motion').hidden=!renderer;
  $('#motion').textContent=reduced?'Motion off':'Motion on';
@@ -456,25 +603,27 @@ function labels(){
  $('#interact').hidden=!renderer||selected<0;
  if(selected>=0){
    const actions=[['Stand up','Sit down'],['Look across the bay','Face the terrace'],
-     ['Replay combo','Replay combo'],['Garden lights','Daylight']];
+     ['Replay combo','Replay combo'],['Nightfall','Daylight']];
    $('#interact').textContent=actions[selected][Number(action)];
    if(selected===2 && reduced)$('#interact').hidden=true;
  }
 }
 function schedule(){
  if(animFrame || !renderer || document.hidden)return;
- if(!held && (reduced || (!walking && !profile && selected<0)))return;
+ if(reduced)return;
  animFrame=requestAnimationFrame(tick);
 }
 function tick(now){
  animFrame=0;
  if(document.hidden||!renderer)return;
  const elapsed=lastFrame===null?0:now-lastFrame;
- const fps=held||selected===2||seconds<3.4?30:15;
+ const fps=held||flight||selected===2||seconds<3.8||lightLevel!==Number(night)?30:profile||walking?20:16;
  if(lastFrame!==null && elapsed<1000/fps-1){schedule();return}
  lastFrame=now;
  const dt=Math.min(.08,elapsed/1000);
  seconds+=dt;
+ worldTime=(worldTime+dt)%3600;
+ lightLevel+=Math.sign(Number(night)-lightLevel)*Math.min(dt/2.8,Math.abs(Number(night)-lightLevel));
  if(walking && selected<0){
    const desired=held*Math.PI/2;
    const turn=desired-walker.heading;
@@ -486,8 +635,11 @@ function tick(now){
    walker.weight=Math.max(0,Math.min(1,walker.weight+(step?1:-1)*dt*8));
  }
  if(profile)drawProfile();
- else if(selected>=0 || walking){
-   if(!renderer(W,H,X,Y,S,angle,false,activePose())){renderer=null;setProfile(false);return}
+ else{
+   if(selected>=0)flyCamera();
+   const pose=activePose();
+   syncSound(pose);
+   if(!renderer(W,H,X,Y,S,angle,false,pose)){renderer=null;setProfile(false);return}
  }
  schedule();
 }
@@ -499,7 +651,7 @@ function restart(){
  schedule();
 }
 function setMotion(disabled){
- reduced=disabled;
+ reduced=disabled;flight=null;lightLevel=Number(night);
  walker.weight=0;
  restart();
  draw();
@@ -507,8 +659,10 @@ function setMotion(disabled){
 motionQuery.addEventListener('change',e=>setMotion(e.matches));
 $('#motion').onclick=$('#stopMotion').onclick=()=>setMotion(!reduced);
 $('#interact').onclick=()=>{
- if(selected===2){restart();seconds=1.22}
- else{action=!action;seconds=Math.max(3,seconds);labels()}
+ if(selected===3){setNight(!night);return}
+ flight=null;
+ if(selected===2){restart();seconds=1.72}
+ else{action=!action;seconds=Math.max(4,seconds);labels()}
  draw();
 };
 function setWalk(value){
@@ -561,7 +715,11 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{if(direction(e)===held)release()});
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',()=>{
- release();lastFrame=null;
+ release();lastFrame=null;mixAudio();
+ if(audio && audible){
+   if(document.hidden)audio.ac.suspend();
+   else audio.ac.resume().catch(()=>{audible=false;soundLabels()});
+ }
  if(document.hidden){cancelAnimationFrame(animFrame);animFrame=0}
  else schedule();
 });
