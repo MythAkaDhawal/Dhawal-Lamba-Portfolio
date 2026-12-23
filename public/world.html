@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Estate — Dhawal Lamba</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#172f31;background:#ffedd5;font:16px Arial,sans-serif}
+main{position:relative;min-height:680px;height:100svh;isolation:isolate;overflow:hidden}
+canvas{position:absolute;inset:0;z-index:-1;touch-action:pan-y;cursor:grab}
+a,button{color:inherit;font:inherit;cursor:pointer;text-decoration:none}
+button{background:transparent;border:none;padding:0}
+header,footer,nav,.row{display:flex;align-items:center;justify-content:space-between}
+header,footer{position:absolute;left:5%;right:5%}
+header{top:4%;font-weight:bold;font-size:14px}
+header strong{font-size:21px;letter-spacing:-1px}
+nav{gap:24px}
+article{position:absolute;top:22%;left:6%;width:35%;pointer-events:none}
+small,.tag{font: bold 11px monospace;letter-spacing:2px;text-transform:uppercase}
+small:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#da5225;margin-right:10px}
+h1,h2{font:normal clamp(76px,8.5vw,148px)/.89 Georgia,serif;letter-spacing:-.07em;margin:24px 0}
+em{font-weight:normal}
+p{line-height:1.55;max-width:345px}
+.pill{display:inline-block;border-radius:40px;padding:15px 22px;font-size:14px;background:#172f31;color:white;pointer-events:auto}
+article .pill{margin-top:10px}
+.pin{position:absolute;transform:translate(-50%,-100%);background:#fffbf0;color:#192c2b;padding:9px 14px;border-radius:25px;font-size:13px;font-weight:bold;box-shadow:0 4px 22px #112a293d;white-space:nowrap}
+.pin:after{content:'';position:absolute;left:50%;top:100%;height:25px;border-left:1px solid white}
+.pin:before{content:'';position:absolute;left:calc(50% - 5px);top:calc(100% + 22px);width:7px;height:7px;background:#f56333;border:2px solid white;border-radius:50%}
+.pin:hover,.pill:hover,.pin:focus-visible{background:#aa3b19;color:white}
+footer{bottom:4%;color:white;font-size:13px}
+footer .tag{color:#162e32}footer button,.close{border:1px solid;border-radius:50%;width:42px;height:42px;font-size:19px}
+.row{gap:12px}
+dialog{background:#fff7e9;color:inherit;border:none;border-radius:22px;padding:32px;width:min(92%,475px);max-height:88svh}
+dialog::backdrop{background:#10272888;backdrop-filter:blur(5px)}
+h2{font-size:48px;letter-spacing:-2px}
+dialog p{max-width:none}
+dialog a{display:block;padding:14px 0;border-top:1px solid #172f3133;font-weight:bold}
+dialog a:hover,nav a:hover{text-decoration:underline}
+@media(max-width:800px){
+main{min-height:740px}
+article{top:12%;width:90%}
+h1{font-size:clamp(43px,12vw,80px);margin:12px 0}
+h1 br{display:none}
+p{font-size:14px;margin:10px 0}
+nav{gap:14px;font-size:12px}
+.pin{font-size:11px;padding:9px}
+footer .tag{display:none}
+footer{justify-content:center}
+article .pill{padding:11px 16px;margin:0}
+}
+</style>
+<main>
+<canvas aria-hidden="true"></canvas>
+<header><strong>DL.</strong><nav><a href="/">Portfolio ↗</a><a href="/#projects">Projects</a><a href="/#contact">Contact</a></nav></header>
+<article>
+<small>Vadodara, India</small>
+<h1>Dhawal <br><em>Lamba.</em></h1>
+<p>I build AI tools, run workshops and box. Somewhere between rounds, I usually end up starting another project.</p>
+<button class="pill" id="tour">Explore the estate　↗</button>
+</article>
+<div id="places"></div>
+<footer><span class="tag">The Estate　 /　 01</span><div class="row"><button aria-label="Rotate left" id="left">←</button> Drag to rotate <button aria-label="Rotate right" id="right">→</button></div></footer>
+</main>
+<dialog aria-labelledby="title">
+<div class="row"><small id="count"></small><button class="close" aria-label="Close">×</button></div>
+<h2 id="title"></h2><div id="details"></div><button class="pill" id="next"></button>
+</dialog>
+<script>
+const $=s=>document.querySelector(s);
+const stops=[
+ ['Studio',-3,0,4.6,'The studio',
+ 'ANVIK began as my capstone at JustGenAI through HiDevs. After submission, I kept working on it independently, testing how it matched real resumes against job descriptions.',
+ [['Try ANVIK','https://anvik-resumeanalyser.streamlit.app/'],['CiteRAG • Trace answers to PDF passages','https://github.com/MythAkaDhawal/CiteRAG---Citation-Grounded-Document-Q-A-via-RAG'],['More projects','/#projects']]],
+ ['Terrace',3.8,1.6,2.3,'On campus',
+ 'I study computer science with a focus on AI and ML at Parul University. As a Google Student Ambassador, I introduced more than 300 students to Google AI tools. Over 70 people joined one workshop alone.',
+ [['My timeline','/#timeline'],['Connect on LinkedIn','https://linkedin.com/in/dhawal-lamba']]],
+ ['Training',-5.5,3.8,0.8,'Between rounds',
+ 'Give me a punching bag, a pair of gloves and a stopwatch. I like counting punches on video and comparing my runs, right down to a single 400-metre lap.',
+ [['Get in touch','/#contact']]],
+ ['Garden',6,-3,1.4,'The garden',
+ 'The purple orchids are a nod to Everbloom, an interactive garden I made as a gift. It gave me a new engineering problem to solve. How much detail could I keep while making the garden run smoothly on a modest laptop?',
+ [['Browse my GitHub','https://github.com/MythAkaDhawal']]]
+];
+const dialog=$('dialog');
+function visit(i){
+ const [name,x,y,z,title,body,links]=stops[i];
+ $('#count').textContent='0'+(i+1)+' / 04　'+name;
+ $('#title').textContent=title;
+ $('#details').replaceChildren(Object.assign(document.createElement('p'),{textContent:body}),...links.map(([label,href])=>Object.assign(document.createElement('a'),{href,textContent:label+' ↗'})));
+ $('#next').textContent=i===3?'Back to the estate':'Next　→　'+stops[i+1][0];
+ $('#next').onclick=()=>i===3?dialog.close():visit(i+1);
+ if(!dialog.open)dialog.showModal();
+ $('.close').focus();
+}
+$('.close').onclick=()=>dialog.close();
+$('#tour').onclick=()=>visit(0);
+const pins=stops.map(([name],i)=>{
+ const b=document.createElement('button');b.className='pin';b.textContent=name;b.onclick=()=>visit(i);
+ $('#places').append(b);return b;
+});
+const canvas=$('canvas'),ctx=canvas.getContext('2d');
+let W,H,S,X,Y,angle=.39,seed,mobile;
+const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+function poly(points,c){
+ ctx.beginPath();points.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fillStyle=c;ctx.fill();
+}
+function oval(x,y,a,b,c){
+ ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,7);ctx.fillStyle=c;ctx.fill();
+}
+function fade(y,h,...colors){
+ const g=ctx.createLinearGradient(0,y,0,y+h);
+ colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));ctx.fillStyle=g;ctx.fillRect(0,y,W,h);
+}
+function background(){
+ seed=47;
+ const sea=H*(mobile?.56:.43),sun=W*.84;
+ fade(0,sea,'#cadbd3','#ffe6c6','#fdb787');
+ oval(sun,sea*.58,S*1.5,S*1.5,'#fff9d8');
+ for(let i=0;i<3;i++){
+  const ridge=[[0,sea]];
+  for(let j=0;j<=110;j++)ridge.push([W*j/110,sea-H*(.07+.04*Math.sin(j*.13+i)+.04*Math.cos(j*.23+i)+rand()*.018-i*.023)]);
+  poly([...ridge,[W,sea]],['#ebaf8b77','#bd877677','#79696666'][i]);
+ }
+ for(let i=0;i<115;i++){
+  const x=rand()*W,w=W*(.004+rand()*.013),h=(.012+rand()**3*.14)*H*(x>W*.53?1:.28);
+  ctx.fillStyle=i%2?'#6f65626b':'#9a706578';ctx.fillRect(x,sea-h,w,h);
+  ctx.fillStyle='#ffdda788';ctx.fillRect(x,sea-h,w*.18,h);
+  if(i%5===0)ctx.fillRect(x+w*.45,sea-h*1.24,1,h*.24);
+ }
+ fade(sea,H-sea,'#ffc496','#9bb8ae','#477e80','#133d46');
+ for(let i=0;i<2400;i++){
+  const x=rand()*W,y=rand(),r=rand();
+  ctx.fillStyle=Math.abs(x-sun)<r*W*.12?'#ffedbd85':i%3?'#ffedd729':'#2249581a';
+  ctx.fillRect(x,sea+y*(H-sea),r*W*.042,.4+y*1.2);
+ }
+ if(!mobile){const haze=ctx.createLinearGradient(0,0,W*.52,0);haze.addColorStop(0,"#ffebd1eb");haze.addColorStop(.68,"#ffebd1ad");haze.addColorStop(1,"#ffebd100");ctx.fillStyle=haze;ctx.fillRect(0,0,W,H);}
+ if(mobile){
+  const g=ctx.createLinearGradient(0,0,0,sea);g.addColorStop(0,'#fff1d7bb');g.addColorStop(.62,'#ffe9ce');g.addColorStop(1,'#ffe9ce00');ctx.fillStyle=g;ctx.fillRect(0,0,W,sea);
+ }
+}
+function project(x,y,z){
+ return [X+S*(x*Math.cos(angle)-y*Math.sin(angle)),Y+S*(.42*(y*Math.cos(angle)+x*Math.sin(angle))-.91*z)];
+}
+function face(c,...points){poly(points.map(p=>project(...p)),c)}
+function box(x,y,z,w,d,h,top,front,side){
+ const a=x-w/2,b=x+w/2,l=y-d/2,r=y+d/2,t=z+h;
+ face(side,[b,l,z],[b,r,z],[b,r,t],[b,l,t]);
+ face(front,[a,r,z],[b,r,z],[b,r,t],[a,r,t]);
+ face(top,[a,l,t],[b,l,t],[b,r,t],[a,r,t]);
+}
+function pine(x,y,h){
+ const [u,v]=project(x,y,0);
+ oval(u,v,h*S*.23,h*S*.07,'#15363055');
+ box(x,y,0,.1,.1,h*.46,'#54412e','#54412e','#43372b');
+ for(let i=0;i<4;i++){
+  const z=h*(.17+i*.15),r=h*(.24-i*.038),peak=[x,y,z+h*.43];
+  for(let j=0;j<6;j++){
+   const point=k=>[x+r*Math.cos(k*Math.PI/6),y+r*Math.sin(k*Math.PI/6),z];
+   face(['#9a9d50','#748642','#4a7043','#305a41','#20483e','#193d37'][j],point(j),point(j+1),peak);
+  }
+ }
+}
+function villa(x,y,z,w,d,h){
+ box(x,y,z,w,d,h,'#604833','#254849','#d49a58');
+ for(let j=0;j<w;j++){
+  const a=x-w/2+j+.5;
+  box(a,y+d/2,z,.94,.04,h,'#403932',j%3?'#456163':'#edab63','#473429');
+  face('#fee6b722',[a-.47,y+d/2+.03,z+h],[a+.47,y+d/2+.03,z+h],[a+.47,y+d/2+.03,z+.4]);
+  box(a+.47,y+d/2,z,.065,.13,h,'#232e31','#162c31','#182723');
+ }
+ for(let j=0;j<d*4;j++)box(x+w/2,y-d/2+j/4,z,.15,.1,h,'#936139','#643e29','#945d39');
+ box(x,y,z+h,w+1,d+.9,.14,'#cb9361','#714329','#5f422b');
+ box(x,y,z+h+.14,w+1.14,d+1,.24,'#fff1d1','#e5b888','#cb946d');
+ box(x,y,z+h+.38,w+.44,d+.3,.04,'#c5a888','#eee0be','#eed0aa');
+}
+function draw(){
+ background();
+ seed=33;
+ oval(X,Y+S*.5,S*9.35,S*3.64,'#e4ffed70');
+ oval(X,Y+S*.52,S*9.1,S*3.55,'#19494988');
+ const ring=Array.from({length:60},(_,j)=>{
+  const t=j*Math.PI/30,k=.98+rand()*.08;
+  return [9*k*Math.cos(t),7*k*Math.sin(t),0];
+ });
+ ring.forEach((p,i)=>{
+  const q=ring[(i+1)%60],down=([x,y])=>[x*1.025,y*1.025,-1.2];
+  face(['#453d38','#635344','#76614a','#8a7152'][Math.floor(rand()*4)],p,q,down(q),down(p));
+ });
+ face('#81915a',...ring);
+ for(let i=0;i<90;i++){
+  const [x,y]=ring[i%60],r=.3+rand()*.7;
+  oval(...project(x*.9,y*.89,.05),r*S,r*S*.43,i%2?'#637740':'#51673a');
+ }
+ for(let j=-5;j<=4;j++)pine(j,-4.8+rand(),2+rand()*3);
+ for(let j=0;j<8;j++)pine(-7+rand(),j-4,2+rand()*2.7);
+ pine(7,-2,3.1);pine(6,-4,3.7);
+ box(0,0,0,11.5,7,.4,'#e6c099','#ba8860','#976447');
+ box(0,0,.4,11.7,7.1,.11,'#f8dbac','#fce5bf','#ffddb3');
+ for(let j=0;j<25;j++)box(6+rand()*1.4,-3+rand()*3,0,.22,.2,rand()*.55+.18,'#e9a8ef','#954f98','#7b4a78');
+ villa(0,-1,.51,10,4,2.1);
+ villa(-1.35,-1.15,3.03,6,3,1.95);
+ box(-3,-1,5.4,1.4,1,.55,'#ecc497','#b6815c','#896145');
+ for(let j=0;j<4;j++)box(-2.7,2+j*.55,.51,2,.49,.04,'#b38d69','#936449','#674c39');
+ box(1.7,4.38,0,6.2,2.75,.45,'#ffe0b7','#b98462','#ab7353');
+ box(1.7,4.38,.45,5.86,2.44,.01,'#39afb0','#218783','#218783');
+ for(let j=0;j<56;j++){
+  const x=rand()*5.4-1,y=rand()*2.23+3.22;
+  face('#b6f3da99',[x,y,.48],[x+.27,y,.48],[x+.27,y+.03,.48],[x,y+.03,.48]);
+ }
+ // Suited figure on the terrace
+ const figure=(x,z,w,h,c)=>box(x,2.28,z,w,.25,h,c,c,'#16212a');
+ figure(1.05,.51,.14,.72,'#202630');figure(1.28,.51,.14,.72,'#202630');
+ figure(1.16,1.21,.49,.65,'#152531');figure(1.16,1.86,.31,.34,'#ac6644');figure(1.16,2.1,.37,.17,'#221f20');
+ face('#ffeee3',[1,2.42,1.86],[1.32,2.42,1.86],[1.16,2.42,1.47]);
+ box(-5,3.95,0,2.3,1.6,.16,'#ac7549','#865033','#724632');
+ box(-5.65,3.7,.16,.1,.1,2.5,'#303c35','#303c35','#303c35');
+ box(-5.2,3.7,2.6,1,.11,.12,'#303c35','#303c35','#303c35');
+ box(-4.8,3.7,2.21,.05,.05,.4,'#303c35','#303c35','#303c35');
+ box(-4.8,3.7,.69,.54,.54,1.55,'#812b20','#bb4326','#842f25');
+ pine(6.35,2.5,3.1);pine(5.95,4,2.2);pine(-2.7,5.35,1.6);
+ pins.forEach((b,i)=>{
+  const [,x,y,z]=stops[i],p=project(x,y,z);
+  b.style.left=Math.max(45,Math.min(W-45,p[0]))+'px';
+  let top=p[1]-27;
+  const left=parseFloat(b.style.left);
+  for(let j=0;j<i;j++){
+   if(Math.abs(left-parseFloat(pins[j].style.left))<88 && Math.abs(top-parseFloat(pins[j].style.top))<40)
+    top=parseFloat(pins[j].style.top)-42;
+  }
+  b.style.top=top+'px';
+ });
+}
+function resize(){
+ W=canvas.parentNode.clientWidth;H=canvas.parentNode.clientHeight;mobile=W<=800;
+ const scale=Math.min(devicePixelRatio,2);
+ canvas.width=W*scale;canvas.height=H*scale;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.scale(scale,scale);
+ X=W*(mobile?.5:.683);Y=H*(mobile?.70:.625);
+ S=Math.min(W/(mobile?19.6:31),H/(mobile?17:14));
+ draw();
+}
+let drag;
+function rotate(d){angle=Math.max(.06,Math.min(.77,angle+d));draw()}
+canvas.onpointerdown=e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(drag!==undefined){rotate((drag-e.clientX)*.004);drag=e.clientX}};
+canvas.onlostpointercapture=()=>drag=undefined;
+$('#left').onclick=()=>rotate(-.15);
+$('#right').onclick=()=>rotate(.15);
+window.addEventListener('resize',resize);
+resize();
+</script>
+</html>
