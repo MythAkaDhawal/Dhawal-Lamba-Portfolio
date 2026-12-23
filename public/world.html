@@ -81,6 +81,36 @@ main.profile .tag{background:#172f31;color:#fff}
  nav{gap:10px;font-size:11px}
  main.profile #hint{display:none}
 }
+
+main.walking .pin::before,main.walking .pin::after{display:none}
+main.walking #places{position:absolute;bottom:19%;display:flex;gap:6px;left:0;right:0;justify-content:center}
+main.walking .pin{position:static;transform:none}
+#walk,#motion,#stopMotion,#interact{padding:10px 13px;font-size:13px;font-weight:bold;border:1px solid #172f3155;border-radius:30px;background:#fff6e7;color:#193536;pointer-events:auto}
+#walk{margin-left:7px;padding:14px 18px}
+#motion{margin-left:auto;margin-right:12px}
+#stopMotion{border:none;margin:auto 0 auto auto}
+#interact{margin:8px 6px 6px 0}
+#walk:hover,#interact:hover,#motion:hover{background:#efc99c}
+#left,#right{touch-action:none;user-select:none}
+main.walking article{top:12%;width:90%}
+main.walking article :is(small,h1,p,#tour),main.walking .tag{display:none}
+main.walking #walk{margin:0}
+main.walking footer{justify-content:center}
+main.walking #motion{margin-left:0}
+@media(max-width:800px){
+ #walk{margin-left:2px;padding:10px 11px;font-size:12px}
+ #motion{margin-left:0;margin-right:6px;font-size:11px;padding:9px}
+ #stopMotion{padding:7px 3px;font-size:11px}
+ dialog small{letter-spacing:1px;font-size:10px}
+ main.profile #motion{margin:0;padding:7px 6px}
+ main.profile #hint{display:none}
+ main.walking article{top:10%}
+}
+@media(max-width:390px){
+ article #tour{font-size:12px;padding:11px}
+ #hint{font-size:11px}
+ footer .row{gap:6px}
+}
 </style>
 <main>
 <canvas aria-hidden="true"></canvas><canvas id="model" aria-hidden="true"></canvas>
@@ -89,16 +119,16 @@ main.profile .tag{background:#172f31;color:#fff}
 <small>Vadodara, India</small>
 <h1>Dhawal <br><em>Lamba.</em></h1>
 <p>I build AI tools, run workshops and box. Somewhere between rounds, I usually end up starting another project.</p>
-<button class="pill" id="tour">Explore the estate　↗</button>
+<button class="pill" id="tour">Explore the estate　↗</button><button id="walk" hidden>Walk the deck</button>
 </article>
 <div id="places"></div>
-<footer><span class="tag">The Estate　 /　 Island tour</span><div class="row"><button id="zoom" hidden>Portrait</button><button aria-label="Rotate left" id="left">←</button> <span id="hint">Drag to rotate</span> <button aria-label="Rotate right" id="right">→</button></div></footer>
+<footer><span class="tag">The Estate　 /　 Island tour</span><button id="motion" hidden>Motion on</button><div class="row"><button id="zoom" hidden>Portrait</button><button aria-label="Rotate left" id="left">←</button> <span id="hint">Drag to rotate</span> <button aria-label="Rotate right" id="right">→</button></div></footer>
 </main>
 <dialog aria-labelledby="title">
-<div class="row"><small id="count"></small><button class="close" aria-label="Close">×</button></div>
-<h2 id="title"></h2><div id="details"></div><button class="pill" id="next"></button>
+<div class="row"><small id="count"></small><button id="stopMotion" hidden>Pause motion</button><button class="close" aria-label="Close">×</button></div>
+<h2 id="title"></h2><div id="details"></div><button id="interact" hidden></button><button class="pill" id="next"></button>
 </dialog>
-<script src="/estate.js?v=3"></script>
+<script src="/estate.js?v=4"></script>
 <script>
 const $=s=>document.querySelector(s);
 const stops=[
@@ -265,14 +295,15 @@ function drawFallback(){
 }
 const layer=$('#model');
 const stations=[
- [-1.42,-.25,4.08,.16,7.6],
- [3.36,-.53,3.78,.56,6.4],
- [-5.12,3.58,1.36,.29,5.5],
- [6.94,.08,.81,1.04,5.6]
+ [-1.15,.24,4,.44,5.3],
+ [2.26,.55,3.88,.22,5.7],
+ [-4.6,3.5,1.26,.18,4.5],
+ [6.5,.25,.94,1.04,5]
 ];
 let opener=null, backgroundKey="", renderer=null, selected=-1, overviewAngle=angle, drag, frame;
 let profile=false, closeup=false, yaw=.36;
 function setProfile(enable){
+ if(walking)setWalk(false);
  profile=enable && Boolean(renderer);
  closeup=false;
  yaw=.36;
@@ -281,6 +312,7 @@ function setProfile(enable){
  $('#meet').setAttribute('aria-pressed',String(profile));
  $('#zoom').hidden=!profile;
  $('#zoom').textContent='Portrait';
+ restart();
  $('.tag').textContent=profile?'Dhawal Lamba　 /　 360°':'The Estate　 /　 Island tour';
  resize();
 }
@@ -308,7 +340,7 @@ function drawProfile(){
    if(!closeup)oval(cx,bottom,scale*.31,scale*.032,'#5a342531');
    backgroundKey='profile'+closeup;
  }
- if(!renderer(W,H,cx,bottom,scale,yaw,true)){
+ if(!renderer(W,H,cx,bottom,scale,yaw,true,activePose())){
    renderer=null;
    setProfile(false);
  }
@@ -316,6 +348,7 @@ function drawProfile(){
 function initialise(){
  try{renderer=typeof makeEstate==='function'?makeEstate(layer):null}
  catch(error){console.warn('Using canvas tour',error);renderer=null}
+ restart();
  resize();
 }
 function focusStop(i){
@@ -323,7 +356,7 @@ function focusStop(i){
    overviewAngle=angle;
    opener=document.activeElement;
  }
- selected=i;
+ selected=i;action=false;restart();
  $('main').classList.toggle('touring',i>=0);
  if(i<0){
    angle=overviewAngle;
@@ -335,7 +368,10 @@ function camera(){
  X=W*(mobile?.5:.683);
  Y=H*(mobile?.705:.625);
  S=Math.min(W/(mobile?20.6:32),H/(mobile?21:14));
- if(selected<0)return;
+ if(selected<0){
+   if(walking){S=Math.min(W/8.9,H/8.6);X=W*.5+S*(1.49*Math.cos(angle)+1.96*Math.sin(angle));Y=H*.56}
+   return;
+ }
  const [x,y,z,a,span]=stations[selected];
  angle=renderer?a:Math.min(a,.7);
  const height=mobile?Math.min(H,window.innerHeight):H;
@@ -348,9 +384,10 @@ function draw(){
  $('#meet').hidden=!renderer;
  if(profile && renderer){drawProfile();return}
  camera();
- const key=[W,H,X,Y,S].join(',');
+ const key=[W,H,X,Y,S,action,selected].join(',');
  if(!renderer || key!==backgroundKey){
    background();
+   if(selected===3 && action && renderer)fade(0,H,"#242540","#b66b68","#1d4244");
    if(renderer){
      oval(X,Y+S*.97,S*9.94,S*3.56,'#edffef77');
      oval(X,Y+S*1.15,S*9.77,S*3.39,'#0f3e4199');
@@ -358,14 +395,14 @@ function draw(){
    backgroundKey=renderer?key:'';
  }
  if(renderer){
-   if(!renderer(W,H,X,Y,S,angle)){
+   if(!renderer(W,H,X,Y,S,angle,false,activePose())){
      renderer=null;
-     draw();
+     setWalk(false);
      return;
    }
  }else drawFallback();
  layer.hidden=!renderer;
- if(selected!==-1)return;
+ if(selected!==-1 || walking)return;
  const placed=[];
  pins.forEach((button,i)=>{
    const anchor=renderer?stations[i]:stops[i].slice(1);
@@ -401,8 +438,134 @@ function rotate(delta){
 canvas.onpointerdown=e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag!==undefined){rotate((drag-e.clientX)*.004);drag=e.clientX}};
 canvas.onlostpointercapture=()=>drag=undefined;
-$('#left').onclick=()=>rotate(-.15);
-$('#right').onclick=()=>rotate(.15);
+const motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motionQuery.matches,walking=false,action=false;
+let seconds=0,lastFrame=null,animFrame=0,held=0;
+const walker={x:1.02,heading:0,phase:0,weight:0};
+function activePose(){
+ return estatePose(selected,seconds,walking && selected<0?walker:null,reduced,action);
+}
+function labels(){
+ $('#walk').hidden=!renderer || profile;
+ $('#motion').hidden=!renderer;
+ $('#motion').textContent=reduced?'Motion off':'Motion on';
+ $('#motion').setAttribute('aria-pressed',String(!reduced));
+ $('#stopMotion').textContent=reduced?'Motion off':'Motion on';
+ $('#stopMotion').setAttribute('aria-pressed',String(!reduced));
+ $('#stopMotion').hidden=!renderer;
+ $('#interact').hidden=!renderer||selected<0;
+ if(selected>=0){
+   const actions=[['Stand up','Sit down'],['Look across the bay','Face the terrace'],
+     ['Replay combo','Replay combo'],['Garden lights','Daylight']];
+   $('#interact').textContent=actions[selected][Number(action)];
+   if(selected===2 && reduced)$('#interact').hidden=true;
+ }
+}
+function schedule(){
+ if(animFrame || !renderer || document.hidden)return;
+ if(!held && (reduced || (!walking && !profile && selected<0)))return;
+ animFrame=requestAnimationFrame(tick);
+}
+function tick(now){
+ animFrame=0;
+ if(document.hidden||!renderer)return;
+ const elapsed=lastFrame===null?0:now-lastFrame;
+ const fps=held||selected===2||seconds<3.4?30:15;
+ if(lastFrame!==null && elapsed<1000/fps-1){schedule();return}
+ lastFrame=now;
+ const dt=Math.min(.08,elapsed/1000);
+ seconds+=dt;
+ if(walking && selected<0){
+   const desired=held*Math.PI/2;
+   const turn=desired-walker.heading;
+   walker.heading+=Math.sign(turn)*Math.min(Math.abs(turn),dt*7.5);
+   const x=walker.x;
+   if(held && Math.abs(turn)<.42)walker.x=Math.max(-4.73,Math.min(1.75,x+held*dt*1.48));
+   const step=Math.abs(walker.x-x);
+   walker.phase+=step*5.29;
+   walker.weight=Math.max(0,Math.min(1,walker.weight+(step?1:-1)*dt*8));
+ }
+ if(profile)drawProfile();
+ else if(selected>=0 || walking){
+   if(!renderer(W,H,X,Y,S,angle,false,activePose())){renderer=null;setProfile(false);return}
+ }
+ schedule();
+}
+function restart(){
+ seconds=0;lastFrame=null;held=0;
+ if(animFrame)cancelAnimationFrame(animFrame);
+ animFrame=0;
+ labels();
+ schedule();
+}
+function setMotion(disabled){
+ reduced=disabled;
+ walker.weight=0;
+ restart();
+ draw();
+}
+motionQuery.addEventListener('change',e=>setMotion(e.matches));
+$('#motion').onclick=$('#stopMotion').onclick=()=>setMotion(!reduced);
+$('#interact').onclick=()=>{
+ if(selected===2){restart();seconds=1.22}
+ else{action=!action;seconds=Math.max(3,seconds);labels()}
+ draw();
+};
+function setWalk(value){
+ walking=value && !!renderer;
+ $('main').classList.toggle('walking',walking);
+ $('#walk').textContent=walking?'Exit walk':'Walk the deck';
+ $('#walk').setAttribute('aria-pressed',String(walking));
+ $('#hint').textContent=walking?'Hold or use A / D':'Drag to rotate';
+ $('#left').setAttribute('aria-label',walking?'Walk left':'Rotate left');
+ $('#right').setAttribute('aria-label',walking?'Walk right':'Rotate right');
+ Object.assign(walker,{x:1.02,heading:0,phase:0,weight:0});
+ restart();resize();
+}
+$('#walk').onclick=()=>setWalk(!walking);
+function move(direction){
+ if(!walking || selected!==-1)return;
+ if(reduced){
+   walker.x=Math.max(-4.73,Math.min(1.75,walker.x+direction*.42));
+   walker.heading=direction*Math.PI/2;
+   draw();
+ }else{held=direction;schedule()}
+}
+function release(){held=0}
+for(const [id,dir] of [['#left',-1],['#right',1]]){
+ const b=$(id);
+ b.onpointerdown=e=>{
+   if(!walking)return;
+   b.setPointerCapture(e.pointerId);
+   move(dir);
+ };
+ b.onlostpointercapture=b.onpointercancel=b.onpointerup=release;
+ b.onclick=e=>{
+   if(!walking){rotate(dir*.15);return}
+   if(e.detail===0 || (!reduced && walker.weight===0)){
+     walker.x=Math.max(-4.73,Math.min(1.75,walker.x+dir*.35));
+     draw();
+   }
+ };
+}
+function direction(e){
+ if(e.altKey||e.metaKey||e.ctrlKey)return 0;
+ return ['ArrowLeft','a','A'].includes(e.key)?-1:['ArrowRight','d','D'].includes(e.key)?1:0;
+}
+window.addEventListener('keydown',e=>{
+ if(!walking || selected!==-1)return;
+ if(e.key==='Escape')setWalk(false);
+ const dir=direction(e);
+ if(dir){e.preventDefault();if(!e.repeat)move(dir)}
+});
+window.addEventListener('keyup',e=>{if(direction(e)===held)release()});
+window.addEventListener('blur',release);
+document.addEventListener('visibilitychange',()=>{
+ release();lastFrame=null;
+ if(document.hidden){cancelAnimationFrame(animFrame);animFrame=0}
+ else schedule();
+});
+
 window.addEventListener('resize',resize);
 layer.addEventListener('webglcontextlost',e=>{
  e.preventDefault();
