@@ -14,7 +14,7 @@ function estateMesh() {
     const x = u[1]*v[2]-u[2]*v[1], y = u[2]*v[0]-u[0]*v[2], z = u[0]*v[1]-u[1]*v[0];
     const len = Math.hypot(x,y,z);
     if (!len) return;
-    const light = kind===4 ? (x*.48+y*.72+z*.5)/len : (x*.73-y*.32+z*.61)/len;
+    const light = kind>=4 ? (x*.48+y*.72+z*.5)/len : (x*.73-y*.32+z*.61)/len;
     for(const p of [a,b,c]) data.push(...p, (color>>16)/255, (color>>8&255)/255, (color&255)/255, light,kind);
   }
   function quad(a,b,c,d,color,kind) {
@@ -88,7 +88,7 @@ function estateMesh() {
     block(x+w/2,y,z,.12,d,h,pane,1);
     for(let i=0;i<d*5;i++) block(x+w/2+.08,y-d/2+.2*i,z,.16,.064,h,cedar);
     block(x,y+d/2-1.08,z,w-.1,.09,h,pane,1);
-    for(let i=0;i<=w;i++) block(x-w/2+i,y+d/2,z,.055,.07,h,ink);
+    for(let i=0;i<=w;i++) if(z<3||i!==3) block(x-w/2+i,y+d/2,z,.055,.07,h,ink);
     block(x,y+d/2,z,w,.1,.08,ink);
     block(x,y+d/2,z+h-.18,w,.12,.13,ink);
     block(x,y,z+h,w+1,d+.98,.105,cedar);
@@ -128,6 +128,13 @@ function estateMesh() {
   block(1.15,.04,.95,3.65,.25,.49,sand);
   for(let i=0;i<3;i++)block(.05+i*1.1,.44,.98,.89,.42,.075,cream);
 
+  // Desk chair and keyboard. Leave the centre bay open to the balcony.
+  taper(-1.42,.385,3.07,.205,.205,.038,ink);
+  taper(-1.42,.385,3.1,.046,.046,.37,ink);
+  block(-1.42,.385,3.47,.53,.44,.075,ink);
+  block(-1.42,.61,3.52,.5,.064,.57,0x38413e);
+  block(-1.42,-.241,3.81,.48,.139,.016,ink);
+  for(let i=0;i<4;i++)block(-1.42,-.286+i*.03,3.826,.416,.012,.004,0x9daba1);
   // Slatted pergola above the campus terrace.
   for(const x of [2.32,4.51])for(const y of [-1.99,.74])block(x,y,3.07,.085,.085,1.5,ink);
   for(let i=0;i<14;i++)block(2.12+i*.2,-.63,4.57,.115,3.27,.12,cedar);
@@ -142,12 +149,14 @@ function estateMesh() {
   }
 
   // Heavy bag and timber training platform.
-  for(let i=0;i<15;i++)block(-6.23+i*.166,3.61,0,.161,2.02,.17,cedar);
+  for(let i=0;i<20;i++)block(-6.23+i*.166,3.85,0,.161,1.24,.17,cedar);
   block(-5.85,3.48,.17,.105,.105,2.48,ink);
   block(-5.37,3.48,2.59,1.07,.1,.11,ink);
+  const bagStart=data.length;
   taper(-4.97,3.48,2.23,.023,.023,.4,ink);
   taper(-4.97,3.48,.67,.253,.265,1.56,0xb53016,16);
   for(const z of [.68,1.93,2.12])taper(-4.97,3.48,z,.269,.269,.09,ink,16);
+  for(let k=bagStart+7;k<data.length;k+=8)data[k]=3.25;
   // Wall timer and wraps beside the heavy bag.
   block(-5.87,3.55,1.94,.39,.09,.24,ink);
   for(let i=0;i<3;i++)block(-5.98+i*.11,3.605,2,.065,.02,.115,0xffaf52,2);
@@ -196,10 +205,82 @@ varying vec3 tint;
 varying vec2 material;
 varying vec3 point;
 varying vec3 lightSpace;
+// Rig channels share the material tag so the vertex buffer stays compact.
+// 4 body, 5/6 legs, 7/8 sleeves, 9 eyes, 10/11 gloves. 3.25 is the bag.
+uniform vec4 rootPose; // world foot position and heading
+uniform vec4 gait;     // stride, weight, chair blend, guard blend
+uniform vec4 gesture;  // breath, eyelids, left and right extensions
+uniform float swing;
+mat2 bend(float a){
+  float c=cos(a),s=sin(a);
+  return mat2(c,s,-s,c);
+}
+vec3 articulate(vec3 p,float tag){
+  float stepAngle=gait.x;
+  float moving=gait.y;
+  float sit=gait.z;
+  float guard=gait.w;
+  float lift=gesture.x;
+  bool legs=tag==5. || tag==6.;
+  bool gloves=tag>=10.;
+  bool arms=tag==7. || tag==8. || gloves;
+  float side=(tag==5. || tag==7. || tag==10.)?-1.:1.;
+  float stride=side*cos(stepAngle)*moving;
+  float load=side*sin(stepAngle)*moving;
+  float hipDrop=.4*sit+.028*guard+.036*stride*stride;
+  if(tag==9.)p.z=mix(p.z,1.659,gesture.y);
+  if(legs){
+    vec2 hip=vec2(0.,.875);
+    vec2 knee=vec2(.005,.47);
+    float thigh=.33*stride+.23*max(0.,-load)+1.54*sit+.19*guard*side;
+    float flex=.53*max(0.,-load)+1.54*sit+.17*guard;
+    float shin=1.-smoothstep(.44,.53,p.z);
+    vec2 original=p.yz;
+    vec2 bent=knee+bend(-flex)*(p.yz-knee);
+    p.yz=hip+bend(thigh)*(mix(original,bent,shin)-hip);
+    p.x+=side*guard*.047;
+    p.z-=hipDrop;
+    // Keep the plant foot near the deck while the other clears it.
+    float foot=1.-smoothstep(.08,.45,original.y);
+    float heel=hip.y-.405*cos(thigh)-.47*cos(thigh-flex)-hipDrop;
+    p.z+=foot*(.085*max(0.,-load)-heel);
+    p.z-=foot*(original.x-.026*side)*sin(thigh-flex);
+  }else{
+    float chest=smoothstep(.9,1.38,p.z);
+    p.z+=lift*chest-hipDrop;
+    p.y+=lift*.42*chest+.079*sit*chest;
+    if(arms){
+      float punch=side<0.?gesture.z:gesture.w;
+      float work=sit+guard;
+      float fore=1.-smoothstep(1.07,1.155,p.z+hipDrop);
+      // Bring both hands out of the resting pose before bending the elbows.
+      p.x+=side*fore*work*(side<0.?.06:0.);
+      p.y-=fore*work*(side<0.?.101:.081);
+      vec2 shoulder=vec2(.079*sit,1.392+lift-hipDrop);
+      vec2 elbow=shoulder+vec2(.008,-.282);
+      float upper=-.235*stride+.62*sit+guard*mix(.26,1.46,punch);
+      float lower=sit*1.06+guard*mix(2.29,.18,punch);
+      vec2 forearm=elbow+bend(lower)*(p.yz-elbow);
+      p.yz=shoulder+bend(upper)*(mix(p.yz,forearm,fore)-shoulder);
+      p.x-=side*fore*(.051*sit+.115*guard);
+      p.y+=.055*punch;
+      p.z+=.023*sit*fore*sin(20.*gait.x+side);
+    }
+    p.xy=bend(.16*(gesture.z-gesture.w)*chest)*p.xy;
+  }
+  p.xy=bend(-rootPose.w)*p.xy;
+  return p+rootPose.xyz;
+}
 void main(){
   point=position;
   tint=color;
   material=surface;
+  if(surface.y>=4.){
+    point=articulate(position-vec3(1.02,1.96,.607),surface.y);
+  }else if(surface.y==3.25){
+    point.xz=vec2(-4.97,2.59)+bend(swing)*(point.xz-vec2(-4.97,2.59));
+    material.y=0.;
+  }
   vec2 ground=vec2(dot(point.xy,vec2(view.x,-view.y)),dot(point.xy,view.yx));
   vec2 screen=vec2(ground.x,0.91*point.z-0.42*ground.y);
   lightSpace=vec3(dot(point,vec3(.401,.916,0.))/13.,
@@ -212,6 +293,7 @@ void main(){
     ndc=vec3(camera.xy+camera.zw*vec2(p.x,local.z-.034*p.y),-p.y-.034*local.z);
   }
   gl_Position=vec4(mix(ndc,lightSpace,sunPass),1.);
+  if(surface.y>=10. && gait.w<.5)gl_Position=vec4(2.,2.,2.,1.);
 }`;
 const estateFragment = `
 precision highp float;
@@ -220,6 +302,8 @@ varying vec2 material;
 varying vec3 point;
 varying vec3 lightSpace;
 uniform sampler2D shadow;
+uniform float dusk;
+uniform vec4 rootPose;
 uniform float sunPass;
 void main(){
   if(sunPass>.5){
@@ -254,6 +338,14 @@ void main(){
     result=mix(vec3(.07,.45,.51),vec3(.39,.89,.84),.53*sun+.16*material.x+.08*ripples);
     result+=vec3(.25)*smoothstep(.92,1.,ripples);
   }
+  float contact=length((point.xy-rootPose.xy)/vec2(.34,.24));
+  if(abs(point.z-rootPose.z)<.075)result*=.65+.35*smoothstep(.22,1.,contact);
+  if(dusk>.5){
+    result*=vec3(.42,.48,.67);
+    if(material.y==2.)result=tint*1.4;
+    float d=distance(point,vec3(6.95,-.7,.58));
+    result+=vec3(1.0,.53,.17)*exp(-d*1.6);
+  }
   gl_FragColor=vec4(result,1.);
 }`;
 
@@ -281,6 +373,11 @@ function makeEstate(layer) {
     gl.enableVertexAttribArray(id);
     gl.vertexAttribPointer(id,n,gl.FLOAT,false,32,offset);
   }
+  const dusk=gl.getUniformLocation(program,'dusk');
+  const root=gl.getUniformLocation(program,'rootPose');
+  const gait=gl.getUniformLocation(program,'gait');
+  const gesture=gl.getUniformLocation(program,'gesture');
+  const swing=gl.getUniformLocation(program,'swing');
   const solo=gl.getUniformLocation(program,'portrait');
   const camera=gl.getUniformLocation(program,'camera');
   const view=gl.getUniformLocation(program,'view');
@@ -303,7 +400,7 @@ function makeEstate(layer) {
   gl.uniform1f(pass,1);
   gl.clearColor(1,1,1,1);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.drawArrays(gl.TRIANGLES,0,count);
+  gl.drawArrays(gl.TRIANGLES,0,portraitStart);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.deleteFramebuffer(target);
   gl.deleteRenderbuffer(depth);
@@ -311,7 +408,7 @@ function makeEstate(layer) {
   gl.uniform1f(pass,0);
   gl.clearColor(0,0,0,0);
   if(gl.getError()!==gl.NO_ERROR) return null;
-  return (w,h,x,y,s,a,portrait=false)=>{
+  return (w,h,x,y,s,a,portrait=false,pose=estatePose())=>{
     const ratio=Math.min(window.devicePixelRatio||1,1.75,Math.sqrt(2600000/(w*h)));
     const width=Math.round(w*ratio),height=Math.round(h*ratio);
     if(layer.width!==width || layer.height!==height){
@@ -319,6 +416,11 @@ function makeEstate(layer) {
       layer.height=height;
     }
     gl.viewport(0,0,width,height);
+    gl.uniform1f(dusk,pose.dusk?1:0);
+    gl.uniform4fv(root,pose.root);
+    gl.uniform4fv(gait,pose.gait);
+    gl.uniform4fv(gesture,pose.gesture);
+    gl.uniform1f(swing,pose.swing);
     gl.uniform1f(solo,portrait?1:0);
     gl.uniform4f(camera,x*2/w-1,1-y*2/h,2*s/w,2*s/h);
     gl.uniform2f(view,Math.cos(a),Math.sin(a));
@@ -335,7 +437,7 @@ function buildDhawal(emit) {
   const coat=0x24252c, trouser=0x1d1e25, satin=0x33343a, shirt=0x16181d;
   const leather=0x17171a, silver=0xc6c1b6, skin=0xbf896d, hair=0x241d1d;
   const rad=Math.PI/180;
-  let head=false;
+  let head=false,part=4;
   function world([x,y,z]){
     const a=head?-.14:0;
     return [1.02+.01*(x*Math.cos(a)+y*Math.sin(a)),
@@ -345,7 +447,7 @@ function buildDhawal(emit) {
     const p=pts.map(world);
     for(let i=2;i<p.length;i++){
       const [a,b,d]=[p[0],p[i-1],p[i]];
-      emit(a,b,d,c,4);
+      emit(a,b,d,c,part);
     }
   }
   function join(a,b,c){
@@ -375,6 +477,7 @@ function buildDhawal(emit) {
     }));
   }
   for(const s of [-1,1]){
+    part=s<0?5:6;
     const foot=s*12,step=s*2.6;
     loft(0x101017,[[0,foot,step+4,5.6,13],[1.8,foot,step+4,5.7,13.2]],12,.66);
     loft(leather,[[1.8,foot,step+4,5.45,13],[4,foot,step+4,5.45,12.6],
@@ -387,6 +490,7 @@ function buildDhawal(emit) {
     face(0x2c2b32,[foot,step+7.44,9],[s*10.76,step+8.59,46],
       [s*10.76+.44,step+8.53,46],[foot+.26,step+7.46,9]);
   }
+  part=4;
   loft(trouser,[[80,0,0,17.7,10.5],[87,0,0,18.4,11.9],[96,0,0,16.9,11.3]],16,.78);
   loft(0x392b27,[[93,0,0,17.65,11.95],[97,0,0,17.2,11.8]],16,.78);
   for(const [w,h,y,c] of [[3.45,2,12.15,silver],[2.93,1.52,12.21,leather]]){
@@ -417,11 +521,13 @@ function buildDhawal(emit) {
   }
   face(0x141419,[10,14,125],[10,14.1,126],[17,12.7,127],[17,12.6,126]);
   for(const z of [105,113])disc(0x111013,-6.32,13.55,z,.7,.7);
+  part=7;
   // Bent right sleeve disappears into the pocket. Left arm shows the watch.
   loft(coat,[[91,-19,10,4.3,4],[95,-21,9.6,4.6,4.6],
     [109,-26,3.2,5.8,6],[112,-26,2,6,6.4],[115,-25.7,1.8,5.9,6],
     [131,-24,0,6.45,7.6],[141,-23,0,6.45,8.3],[145,-22,0,5.8,7],[146,-21,0,3.5,5]]);
   loft(skin,[[85.8,-15,10,2.7,2.55],[89,-17,10.5,3.6,3],[92,-19.2,10,3.7,3.7]]);
+  part=8;
   loft(coat,[[89,24,8,4.35,4.7],[92,24.25,7.45,4.5,4.9],
     [109,25.2,.5,5.5,6],[111,25.2,0,5.8,6.32],[114,25,0,5.7,6],
     [135,23,0,6.55,7.8],[142,22.8,0,6.4,8.3],[145,22,0,5.3,7],[146,21,0,3.5,5]]);
@@ -434,6 +540,14 @@ function buildDhawal(emit) {
   disc(silver,24.5,12.39,86.3,2.21,2.21,20);
   disc(0xf6f1df,24.5,12.45,86.3,1.85,1.85,20);
   face(0x15151a,[24.4,12.51,86.2],[23.4,12.51,87.1],[24.5,12.51,86.5],[25.3,12.51,87.6]);
+  for(const s of [-1,1]){
+    part=s<0?10:11;
+    const x=s<0?-18:24, y=s<0?10:8;
+    oval(0xbe3723,x,y,81.2,8,9,12,12);
+    loft(0x301d1b,[[87,x,y,6.6,7.3],[93,x,y,6.1,6.5]]);
+    oval(0xa1301e,x-s*5,y+4,83,4.4,4.7,6);
+  }
+  part=4;
   loft(0xb37558,[[138,0,1.1,6,7],[146,0,0,6.2,6.65],[158,0,0,5.5,5.7]]);
   loft(0xb47758,[[133.7,0,12.8,.12,1.14],[139,0,9.4,3.3,4.46],
     [143,0,6.5,4.13,6.12],[147,0,3.22,4.96,6.85],[150.36,0,0,5.71,6.51]]);
@@ -460,12 +574,14 @@ function buildDhawal(emit) {
     for(let j=0;j<4;j++)detail(j%2?0x352524:0x2a2020,jaw[j],line[j],line[j+1],jaw[j+1]);
     detail(hair,[7.76,3.64,162.6],[8.05,3.57,170.1],[8.39,1.37,170.45],[8.18,1.61,163.8]);
     // Almond-shaped eyes, dark iris and thick swept brows.
+    part=9;
     const eye=(x,z,offset=0)=>[x,9.87-.144*x-.037*x*x+offset,z];
     detail(0x3a2724,eye(1.2,165.75),eye(2.81,166.52),eye(4.29,166.47),eye(5.43,165.93),eye(3.18,165.38));
     detail(0xf5d9bf,eye(1.34,165.77,.065),eye(2.85,166.27,.11),eye(4.16,166.26,.07),eye(5.12,165.96,.04),eye(3.28,165.4,.08));
     oval(0x362521,s*3.14,9.16,165.91,.61,.31,.566,10);
     disc(0x141419,s*3.12,9.47,165.92,.325,.365);
     disc(0xffe7cb,s*3.12+.115,9.50,166.1,.094,.092,6);
+    part=4;
     detail(hair,eye(1.14,167.52,.46),eye(1.34,168.2,.48),eye(4.1,168.61,.51),
       eye(5.12,168.35,.44),eye(6.19,167.58,.21),eye(4.61,167.84,.55));
     detail(0x9f614f,[.01,12.74,162.22],[2,10.45,161.84],[.32,10.3,161.35]);
@@ -505,4 +621,60 @@ function buildDhawal(emit) {
   lock(0x1b1819,[[7.6,4,171,.36],[5.3,7,173.5,2.2],[1.3,9.14,172.1,1.64],[-1.58,9.95,171.13,.83],[-3.9,10.2,172.1,.065]]);
   lock(0x302725,[[2.2,8,176.5,.24],[5.8,7.15,175,2.53],[7.99,4.55,173.78,1.95],[9.03,1.1,172.5,.53],[8.77,-1.03,171.3,.08]]);
   lock(0x201b1b,[[-2,9,175,1.4],[-4.94,9.8,172.4,1.6],[-7.5,9,171.36,1.1],[-9,8.3,171.92,.55],[-9.26,8.1,172.94,.06]]);
+}
+
+// Seconds are measured locally per destination, independent of display refresh.
+function estatePose(stop=-1, seconds=0, walk=null, reduced=false, action=false) {
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  const pulse=(age,span)=>Math.max(0,1-Math.abs(age)/span);
+  const t=reduced?3:seconds;
+  let root=[1.02,1.96,.607,0],phase=0,weight=0,sit=0,guard=0;
+  let jab=0,cross=0,swing=0;
+  const breath=reduced?0:.008*Math.sin(t*1.91);
+  const blink=reduced?0:smooth(pulse((t+1.65)%4.17-3.52,.092));
+  if(walk){
+    root=[walk.x,1.96,.607,walk.heading];
+    phase=walk.phase;
+    weight=walk.weight;
+  }else if(stop>=0){
+    // Each door starts a short approach on that level.
+    const routes=[
+      [1.05,.56,-.89,.45,3.07,Math.PI],
+      [-.75,.91,1.97,.88,3.07,.64],
+      [-3.31,3.77,-4.025,3.55,.17,-Math.PI/2],
+      [6.05,2.22,6.32,.08,.085,1.24]
+    ];
+    const [ax,ay,bx,by,z,heading]=routes[stop];
+    const distance=Math.hypot(bx-ax,by-ay);
+    const duration=distance/1.44;
+    const u=Math.min(1,t/duration);
+    const turn=smooth((t-duration+.09)/.46);
+    const initial=Math.atan2(bx-ax,by-ay);
+    const delta=heading-initial;
+    root=[ax+(bx-ax)*u,ay+(by-ay)*u,z,initial+turn*Math.atan2(Math.sin(delta),Math.cos(delta))];
+    phase=distance*u*5.29;
+    weight=smooth(t/.15)*(1-smooth((u-.81)/.19));
+    if(stop===0){
+      sit=action?0:smooth((t-duration-.34)/.62);
+      root[0]-=.53*sit;
+      root[1]-=.065*sit;
+      if(sit===1&&!reduced)phase=t*.69;
+    }
+    if(stop===1 && action)root[3]+=turn*1.56;
+    if(stop===2){
+      guard=smooth((t-duration-.28)/.52);
+      const local=t-duration-1.18;
+      if(local>=0 && !reduced){
+        const beat=local%3.45;
+        jab=smooth(pulse(beat-.32,.235));
+        cross=smooth(pulse(beat-.81,.262));
+        root[0]-=.044*(jab+cross);
+        for(const impact of [.29,.78]){
+          const age=beat-impact;
+          if(age>0)swing-=.185*Math.sin(age*5.14)*Math.exp(-1.64*age);
+        }
+      }
+    }
+  }
+  return {root,gait:[phase,weight,sit,guard],gesture:[breath,blink,jab,cross],swing,dusk:stop===3 && action};
 }
