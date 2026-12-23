@@ -64,10 +64,27 @@ button:focus-visible,a:focus-visible{outline:3px solid #ce5421;outline-offset:4p
  dialog a{font-size:14px;padding:9px 0}
  dialog::backdrop{background:linear-gradient(0deg,#10272844,transparent 70%)}
 }
+#meet{font-weight:bold;border-bottom:1px solid currentColor}
+#zoom{width:auto;padding:0 14px;border-radius:26px}
+main.profile #places,main.profile #tour{display:none}
+main.profile canvas{touch-action:none}
+main.profile .tag{background:#172f31;color:#fff}
+@media(max-width:800px){
+ main.profile{min-height:530px;height:100svh}
+ main.profile article{top:11%;width:88%;text-align:center}
+ main.profile article p,main.profile article small{display:none}
+ main.profile h1{font-size:clamp(29px,5.5svh,46px);margin:0}
+ main.profile footer{bottom:2%}
+}
+@media(max-width:440px){
+ header{left:4%;right:4%}
+ nav{gap:10px;font-size:11px}
+ main.profile #hint{display:none}
+}
 </style>
 <main>
 <canvas aria-hidden="true"></canvas><canvas id="model" aria-hidden="true"></canvas>
-<header><strong>DL.</strong><nav><a href="/">Portfolio ↗</a><a href="/#projects">Projects</a><a href="/#contact">Contact</a></nav></header>
+<header><strong>DL.</strong><nav><button id="meet" aria-pressed="false" hidden>Meet Dhawal</button><a href="/">Portfolio ↗</a><a href="/#projects">Projects</a><a href="/#contact">Contact</a></nav></header>
 <article>
 <small>Vadodara, India</small>
 <h1>Dhawal <br><em>Lamba.</em></h1>
@@ -75,13 +92,13 @@ button:focus-visible,a:focus-visible{outline:3px solid #ce5421;outline-offset:4p
 <button class="pill" id="tour">Explore the estate　↗</button>
 </article>
 <div id="places"></div>
-<footer><span class="tag">The Estate　 /　 Island tour</span><div class="row"><button aria-label="Rotate left" id="left">←</button> Drag to rotate <button aria-label="Rotate right" id="right">→</button></div></footer>
+<footer><span class="tag">The Estate　 /　 Island tour</span><div class="row"><button id="zoom" hidden>Portrait</button><button aria-label="Rotate left" id="left">←</button> <span id="hint">Drag to rotate</span> <button aria-label="Rotate right" id="right">→</button></div></footer>
 </main>
 <dialog aria-labelledby="title">
 <div class="row"><small id="count"></small><button class="close" aria-label="Close">×</button></div>
 <h2 id="title"></h2><div id="details"></div><button class="pill" id="next"></button>
 </dialog>
-<script src="/estate.js"></script>
+<script src="/estate.js?v=3"></script>
 <script>
 const $=s=>document.querySelector(s);
 const stops=[
@@ -254,6 +271,48 @@ const stations=[
  [6.94,.08,.81,1.04,5.6]
 ];
 let opener=null, backgroundKey="", renderer=null, selected=-1, overviewAngle=angle, drag, frame;
+let profile=false, closeup=false, yaw=.36;
+function setProfile(enable){
+ profile=enable && Boolean(renderer);
+ closeup=false;
+ yaw=.36;
+ $('main').classList.toggle('profile',profile);
+ $('#meet').textContent=profile?'Back to island':'Meet Dhawal';
+ $('#meet').setAttribute('aria-pressed',String(profile));
+ $('#zoom').hidden=!profile;
+ $('#zoom').textContent='Portrait';
+ $('.tag').textContent=profile?'Dhawal Lamba　 /　 360°':'The Estate　 /　 Island tour';
+ resize();
+}
+$('#meet').onclick=()=>setProfile(!profile);
+$('#zoom').onclick=()=>{
+ closeup=!closeup;
+ $('#zoom').textContent=closeup?'Full body':'Portrait';
+ draw();
+};
+window.addEventListener('keydown',e=>{
+ if(!profile)return;
+ if(e.key==='Escape')setProfile(false);
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   e.preventDefault();
+   rotate(e.key==='ArrowLeft'?-.15:.15);
+ }
+});
+function drawProfile(){
+ const cx=W*(mobile?.5:.673),cy=H*(mobile?.54:.50);
+ const height=H*(mobile?.65:.82);
+ const scale=closeup?Math.min(height/.56,W*(mobile?1.34:.85)):Math.min(height/1.82,W*(mobile?1.25:.75));
+ const bottom=cy+scale*(closeup?1.585:.907);
+ if(backgroundKey!=='profile'+closeup){
+   fade(0,H,'#edf0e3','#ffebce','#e3b99a');
+   if(!closeup)oval(cx,bottom,scale*.31,scale*.032,'#5a342531');
+   backgroundKey='profile'+closeup;
+ }
+ if(!renderer(W,H,cx,bottom,scale,yaw,true)){
+   renderer=null;
+   setProfile(false);
+ }
+}
 function initialise(){
  try{renderer=typeof makeEstate==='function'?makeEstate(layer):null}
  catch(error){console.warn('Using canvas tour',error);renderer=null}
@@ -286,6 +345,8 @@ function camera(){
  Y+=height*(mobile?.217:.5)+(mobile?window.scrollY:0)-v;
 }
 function draw(){
+ $('#meet').hidden=!renderer;
+ if(profile && renderer){drawProfile();return}
  camera();
  const key=[W,H,X,Y,S].join(',');
  if(!renderer || key!==backgroundKey){
@@ -333,7 +394,8 @@ function resize(){
 }
 function rotate(delta){
  if(selected!==-1)return;
- angle=Math.max(.06,Math.min(.77,angle+delta));
+ if(profile)yaw+=delta*2.4;
+ else angle=Math.max(.06,Math.min(.77,angle+delta));
  if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()});
 }
 canvas.onpointerdown=e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)};
@@ -345,7 +407,7 @@ window.addEventListener('resize',resize);
 layer.addEventListener('webglcontextlost',e=>{
  e.preventDefault();
  renderer=null;
- draw();
+ setProfile(false);
 });
 layer.addEventListener('webglcontextrestored',initialise);
 initialise();
